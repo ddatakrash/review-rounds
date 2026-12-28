@@ -1,0 +1,13 @@
+{
+  "name": "Review Rounds",
+  "id": "review-rounds",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["https://api.figma.com"],
+    "reasoning": "Reads the comments of the open file."
+  }
+}

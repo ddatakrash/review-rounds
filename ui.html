@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { --bg: var(--figma-color-bg, #fff); --text: var(--figma-color-text, #1e1e1e); --muted: var(--figma-color-text-secondary, #6f6f6f);
+    --line: var(--figma-color-border, #e6e6e6); --hover: var(--figma-color-bg-hover, #f5f5f5); --brand: var(--figma-color-bg-brand, #0d99ff); --danger: var(--figma-color-text-danger, #dc3412); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 11px/16px Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  header { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  header b { display: block; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+  header span { color: var(--muted); }
+  progress { display: block; width: 100%; height: 4px; margin-top: 10px; appearance: none; border: 0; background: var(--line); }
+  progress::-webkit-progress-bar { background: var(--line); }
+  progress::-webkit-progress-value { background: #1f7a4d; }
+  main { flex: 1; overflow-y: auto; }
+  section { padding: 16px; }
+  p { margin: 0 0 12px; }
+  .hint { color: var(--muted); }
+  label { display: block; margin-bottom: 12px; font-weight: 500; }
+  label input { display: block; width: 100%; margin-top: 4px; padding: 7px 8px; font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+  button { font: 500 11px/16px Inter, system-ui, sans-serif; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: 7px 10px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { width: 100%; color: #fff; background: var(--brand); border-color: transparent; }
+  button.link { border: 0; padding: 4px 0; color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  h2 { margin: 0; padding: 14px 16px 4px; font-size: 11px; }
+  .item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 16px; cursor: pointer; }
+  .item:hover { background: var(--hover); }
+  .item input { margin: 1px 0 0; flex: none; }
+  .item p { margin: 0; overflow-wrap: anywhere; }
+  .item small { font-size: 11px; color: var(--muted); }
+  .item.done p { color: var(--muted); text-decoration: line-through; }
+  .item em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+  footer { display: flex; justify-content: space-between; padding: 10px 16px; border-top: 1px solid var(--line); }
+  #error { margin: 0; padding: 10px 16px; color: var(--danger); border-bottom: 1px solid var(--line); }
+</style>
+<header><b id="page"></b><span id="count"></span><progress id="progress" hidden></progress></header>
+<p id="error" role="alert" hidden></p>
+<main>
+  <section id="connect" hidden>
+    <p>Review Rounds needs a personal access token to read comments. In Figma, open Settings, then Security, and create one with only the <b>file_comments:read</b> scope.</p>
+    <form id="form">
+      <label id="tokenField">Token<input name="token" type="password" autocomplete="off"></label>
+      <label id="linkField">Link to this file<input name="link" placeholder="https://www.figma.com/design/…"></label>
+      <button class="primary">Connect</button>
+    </form>
+    <p class="hint" style="margin-top:12px">Both stay on this computer. The token is only sent to api.figma.com.</p>
+  </section>
+  <section id="start" hidden>
+    <p>Open the page that was reviewed. Its frames are copied to a new page, with one checklist per frame.</p>
+    <button class="primary" data-send="start" id="startButton"></button>
+  </section>
+  <div id="list"></div>
+</main>
+<footer><button class="link" data-send="disconnect" id="disconnect">Remove token</button><button data-send="refresh" id="refresh" hidden>Get new comments</button></footer>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function send(message) { if (message.type !== 'focus') busy(true); $('error').hidden = true; parent.postMessage({ pluginMessage: message }, '*'); }
+  function busy(on) { for (const b of document.querySelectorAll('button')) b.disabled = on; }
+  function el(tag, className, ...children) { const n = document.createElement(tag); if (className) n.className = className; n.append(...children); return n; }
+
+  function row(item) {
+    const box = el('input'); box.type = 'checkbox'; box.checked = item.done; box.setAttribute('aria-label', 'Done: ' + item.text);
+    box.onclick = (e) => { e.stopPropagation(); send({ type: 'toggle', id: item.id }); };
+    const where = item.layer ? item.author + ', on "' + item.layer + '"' : item.author;
+    const r = el('div', 'item' + (item.done ? ' done' : ''), box, el('em', '', String(item.number)), el('div', '', el('p', '', item.text), ...item.replies.map((x) => el('small', '', x.author + ': ' + x.text, el('br'))), el('small', '', where)));
+    r.onclick = () => send({ type: 'focus', id: item.id });
+    return r;
+  }
+
+  function render(s) {
+    busy(false);
+    const connected = !s.needsToken && !s.needsLink, items = s.round ? s.round.items : [], done = items.filter((i) => i.done).length;
+    $('page').textContent = s.page;
+    $('count').textContent = s.round ? done + ' of ' + items.length + ' done' : 'Not a review round yet';
+    $('progress').hidden = !s.round; $('progress').max = items.length || 1; $('progress').value = done;
+    $('connect').hidden = connected; $('tokenField').hidden = !s.needsToken; $('linkField').hidden = !s.needsLink;
+    $('start').hidden = !connected || Boolean(s.round); $('startButton').textContent = 'Create "' + s.next + '"';
+    $('refresh').hidden = !connected || !s.round; $('disconnect').hidden = s.needsToken;
+    const groups = s.round ? [...s.round.pieces, { id: '', name: 'General requests' }] : [];
+    $('list').replaceChildren(...groups.flatMap((g) => { const own = items.filter((i) => i.pieceId === g.id); return own.length ? [el('h2', '', g.name), ...own.map(row)] : []; }));
+  }
+
+  document.onclick = (e) => { const type = e.target.dataset && e.target.dataset.send; if (type) send({ type }); };
+  $('form').onsubmit = (e) => { e.preventDefault(); send({ type: 'connect', token: e.target.token.value, link: e.target.link.value }); e.target.reset(); };
+  window.onmessage = (e) => {
+    const m = e.data.pluginMessage;
+    if (m && m.type === 'state') render(m);
+    if (m && m.type === 'error') { $('error').textContent = m.message; $('error').hidden = false; }
+  };
+  send({ type: 'ready' });
+</script>

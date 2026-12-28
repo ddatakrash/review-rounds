@@ -1,0 +1,8 @@
+{
+  "name": "review-rounds",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Figma plugin that turns review comments into the next version of a page, with a checklist per frame",
+  "license": "MIT",
+  "scripts": { "test": "node --test" }
+}
